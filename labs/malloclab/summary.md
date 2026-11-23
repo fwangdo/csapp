@@ -83,7 +83,23 @@
   - A. no, clever optimization이 있음. 핵심은 free에만 footer가 존재하면 된다는 것. 그럼 allocated block 뒤의 free는 어떻게 아나?
   - header에서 남는 비트 중 하나로 이전 블록의 allocated 여부를 표현. free면 footer 보고 아니면 불가능.
 
-### 9.12 실제로 구현하기
+### 9.9.12 실제로 구현하기
 
 - 시작과 끝을 파악하기 위한 배치, 프롤로그 블록과 에필로그 블록.
   - 첫 번째 배치. 1 word padding을 앞에 두고 header와 footer로만 구성된 프롤로그 블록을 앞에 배치. 뒤에는 에필로그 블록을 둠. 이건 헤더로만 구성.
+- 그 외에도 mm_init, mm_free, mm_malloc 등을 체크해두면 좋을 듯.
+
+### 9.9.13 explicit free lists
+
+- free block의 body에 이전 free block의 주소와 이후 free block의 주소를 기록해두는 것.
+  - 이렇게 되면 free 여부와 무관하게 모든 block을 순회해야했던 implicit free lists와 다르게 "연결된 free block만 탐색해도 되는" 장점이 있음.
+- 정책도 살펴보자. LIFO(last-in first-out)이 좋을 수 있음.
+  - 정확히 어떤 동작인가? 가장 최근에 free된 블록을 맨 앞에 배치시키고, 향후 필요해질 때 그곳부터 탐색해나가는 전략.
+  - 책은 크게 두 가지 장점을 이야기한다. free하는데도 constant time이 걸리고, coalescing하는데도 constant라고 한다.
+  - 직관적으로 free자체는 배치만 신경쓰면 되므로 앞에만 배치하는 것으로 상수시간을 보장할 수 있다. 어디에 둘지 고민하지 않는다는 뜻이니까.
+  - 그러나 coalescing은? 처음과 다음을 잇기만 해서 상수시간이라고 하는 건가? 틀린말은 아니지만 이 이유라면 좀 허무할 듯.
+- address order는 메모리 주소 순으로 배치하는 것.
+  - 당연히 free할 때는 찾느라 선형시간 걸리지만 first fit 적용했을 때 memory utilization이 커진다고 한다.
+  - 앞에서부터 빈 공간을 차례대로 메워가므로 비교적 자명해보이는 방향.
+- explicit free lists의 약점? 포인터를 두 개 써야하므로 내부 파편화가 커질 수밖에.
+  - Q. free block에만 쓰니까 문제 없는 거 아닌가? A. No, free block 자체가 포인터 주소 두 개를 저장해야할만큼 커져야해서 작은 애들만 담는 게 불가능해짐.
