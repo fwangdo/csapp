@@ -147,11 +147,13 @@ mm_init(void)
 static void*
 find_fit(size_t asize)
 {
+    /* TODO: Find the first free block large enough for asize; return NULL if none. */
 }
 
 static void
 place(void* bp, size_t asize)
 {
+    /* TODO: Mark the block allocated and split if at least 2 * DSIZE remains. */
 }
 
 void*
@@ -201,6 +203,8 @@ mm_free(void* bp)
 void*
 mm_realloc(void* ptr, size_t size)
 {
+    /* TODO: Handle NULL ptr and zero size; use GET_SIZE(HDRP(ptr)) - DSIZE
+     * for the old payload capacity when determining how many bytes to copy. */
     void*  oldptr = ptr;
     void*  newptr;
     size_t copySize;
