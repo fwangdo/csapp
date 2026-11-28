@@ -146,6 +146,10 @@ static void*
 find_fit(size_t asize)
 {
     /* TODO: Find the first free block large enough for asize; return NULL if none. */
+    // started from heap_listp and the highest point is mem_brk;
+    while (heap_listp)
+    {
+    }
 }
 
 static void
