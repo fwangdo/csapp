@@ -147,15 +147,55 @@ find_fit(size_t asize)
 {
     /* TODO: Find the first free block large enough for asize; return NULL if none. */
     // started from heap_listp and the highest point is mem_brk;
-    while (heap_listp)
+    int   offset = 4;
+    char* bp     = heap_listp + (offset * WSIZE); // the first bp
+
+    while (1)
     {
+        if (GET_ALLOC(HDRP(bp)))
+        {
+            if (GET_SIZE(HDRP(bp)))
+            {
+                return NULL;
+            }
+            bp = NEXT_BLKP(bp);
+        }
+        else
+        {
+            if (GET_SIZE(HDRP(bp)) >= asize)
+            {
+                return bp;
+            }
+            else
+            {
+                bp = NEXT_BLKP(bp);
+            }
+        }
     }
 }
 
 static void
 place(void* bp, size_t asize)
 {
-    /* TODO: Mark the block allocated and split if at least 2 * DSIZE remains. */
+    size_t original_size = GET_SIZE(HDRP(bp));
+    size_t p_size        = asize - (DSIZE);
+    // note that, we need to ensure a memory size at least DSIZE.
+    char* header = HDRP(bp);
+    PUT(header, PACK(p_size, 1));
+
+    char* footer = FTRP(bp);
+    PUT(footer, PACK(p_size, 1));
+
+    size_t left = original_size + DSIZE - asize;
+    if (left >= 2 * DSIZE)
+    {
+        void* next_bp     = NEXT_BLKP(bp);
+        char* next_header = HDRP(next_bp);
+        PUT(next_header, PACK(left, 1));
+        char* next_footer = FTRP(next_bp);
+        PUT(next_footer, PACK(left, 1));
+    }
+    return;
 }
 
 /*
@@ -166,6 +206,7 @@ place(void* bp, size_t asize)
 void*
 mm_malloc(size_t size)
 {
+    // size -> payload size.
     size_t asize;      /* Adjusted block size */
     size_t extendsize; /* Amount to extend heap if no fit */
     char*  bp;
