@@ -145,16 +145,15 @@ mm_init(void)
 static void*
 find_fit(size_t asize)
 {
-    /* TODO: Find the first free block large enough for asize; return NULL if none. */
-    // started from heap_listp and the highest point is mem_brk;
+    char* sp     = mem_heap_lo(); // start point.
     int   offset = 4;
-    char* bp     = heap_listp + (offset * WSIZE); // the first bp
+    char* bp     = sp + (offset * WSIZE); // the first bp
 
     while (1)
     {
         if (GET_ALLOC(HDRP(bp)))
         {
-            if (GET_SIZE(HDRP(bp)))
+            if (GET_SIZE(HDRP(bp)) == 0)
             {
                 return NULL;
             }
@@ -177,16 +176,17 @@ find_fit(size_t asize)
 static void
 place(void* bp, size_t asize)
 {
+    // asize means size which is needed including header and footer.
     size_t original_size = GET_SIZE(HDRP(bp));
-    size_t p_size        = asize - (DSIZE);
+    size_t p_size        = asize - (DSIZE); // payload size.
     // note that, we need to ensure a memory size at least DSIZE.
     char* header = HDRP(bp);
-    PUT(header, PACK(p_size, 1));
+    PUT(header, PACK(asize, 1));
 
     char* footer = FTRP(bp);
-    PUT(footer, PACK(p_size, 1));
+    PUT(footer, PACK(asize, 1));
 
-    size_t left = original_size + DSIZE - asize;
+    size_t left = original_size - asize;
     if (left >= 2 * DSIZE)
     {
         void* next_bp     = NEXT_BLKP(bp);
