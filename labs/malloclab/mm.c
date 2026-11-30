@@ -191,9 +191,9 @@ place(void* bp, size_t asize)
         // new.
         void* next_bp     = NEXT_BLKP(bp);
         char* next_header = HDRP(next_bp);
-        PUT(next_header, PACK(left, 1));
+        PUT(next_header, PACK(left, 0));
         char* next_footer = FTRP(next_bp);
-        PUT(next_footer, PACK(left, 1));
+        PUT(next_footer, PACK(left, 0));
     }
     else
     {
@@ -259,8 +259,13 @@ mm_free(void* bp)
 void*
 mm_realloc(void* ptr, size_t size)
 {
-    if (ptr == NULL || size <= 0)
+    if (ptr == NULL)
     {
+        return mm_malloc(size);
+    }
+    if (size == 0)
+    {
+        mm_free(ptr);
         return NULL;
     }
     // size -> payload size.
