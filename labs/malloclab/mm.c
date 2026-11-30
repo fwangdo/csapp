@@ -259,6 +259,10 @@ mm_free(void* bp)
 void*
 mm_realloc(void* ptr, size_t size)
 {
+    if (ptr == NULL || size <= 0)
+    {
+        return NULL;
+    }
     // size -> payload size.
     void*  oldptr = ptr;
     void*  newptr;
