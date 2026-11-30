@@ -259,15 +259,18 @@ mm_free(void* bp)
 void*
 mm_realloc(void* ptr, size_t size)
 {
-    /* TODO: Handle NULL ptr and zero size; use GET_SIZE(HDRP(ptr)) - DSIZE
-     * for the old payload capacity when determining how many bytes to copy. */
+    // size -> payload size.
     void*  oldptr = ptr;
     void*  newptr;
     size_t copySize;
 
     newptr = mm_malloc(size);
-    if (newptr == NULL) return NULL;
-    copySize = *(size_t*)((char*)oldptr - SIZE_T_SIZE);
+    if (newptr == NULL)
+    {
+        return NULL;
+    }
+
+    copySize = GET_SIZE(HDRP(oldptr)) - DSIZE;
     if (size < copySize) copySize = size;
     memcpy(newptr, oldptr, copySize);
     mm_free(oldptr);
