@@ -43,8 +43,9 @@ team_t team = {
 #define SIZE_T_SIZE (ALIGN(sizeof(size_t)))
 
 /* Basic constants and macros */
-#define WSIZE 4             /* Word and header/footer size (bytes) */
-#define DSIZE 8             /* Double word size (bytes) */
+#define WSIZE 4 /* Word and header/footer size (bytes) */
+#define DSIZE 8 /* Double word size (bytes) */
+#define PTRSIZE 8
 #define CHUNKSIZE (1 << 12) /* Extend heap by this amount (bytes) */
 
 #define MAX(x, y) ((x) > (y) ? (x) : (y))
@@ -59,8 +60,45 @@ team_t team = {
 #define HDRP(bp) ((char*)(bp) - WSIZE)
 #define FTRP(bp) ((char*)(bp) + GET_SIZE(HDRP(bp)) - DSIZE)
 
-#define NEXT_BLKP(bp) ((char*)(bp) + GET_SIZE(((char*)(bp) - WSIZE)))
-#define PREV_BLKP(bp) ((char*)(bp) - GET_SIZE(((char*)(bp) - DSIZE)))
+#define NEXT_BLKP(bp) ((char*)(bp) + GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - WSIZE)))
+#define PREV_BLKP(bp) ((char*)(bp) - GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - DSIZE)))
+
+// it should be the first place..
+char* free_start = NULL;
+
+// functions for explicit free lists.
+// 1. get 'free' predecessor
+static void*
+get_free_pred(void* bp)
+{
+    return (char*)bp - (DSIZE * 2);
+}
+
+// 2. get 'free' successor.
+static void*
+get_succ_pred(void* bp)
+{
+    return (char*)bp - DSIZE;
+}
+
+// 3. insert free on the first place.
+static void
+place_free_block(void* sp)
+{
+    // sp -> start point of block.
+    if (free_start == NULL)
+    {
+        free_start = sp;
+        return;
+    }
+
+    char* before_pred = (char*)free_start + WSIZE;
+    char* curr_succ   = (char*)free_start;
+    before_pred       = sp;
+
+    // done.
+    free_start = sp;
+}
 
 // vars.
 static char* heap_listp = NULL;
@@ -133,6 +171,7 @@ mm_init(void)
     // epilogue.
     PUT(heap_listp + (3 * WSIZE), PACK(0, 1));
     heap_listp += (2 * WSIZE);
+    free_start = heap_listp;
 
     if (extend_heap(CHUNKSIZE / WSIZE) == NULL)
     {
@@ -180,7 +219,7 @@ place(void* bp, size_t asize)
     size_t original_size = GET_SIZE(HDRP(bp));
     // note that, we need to ensure a memory size at least DSIZE.
     size_t left = original_size - asize;
-    if (left >= 2 * DSIZE)
+    if (left >= 4 * DSIZE)
     {
         // goal.
         char* header = HDRP(bp);
