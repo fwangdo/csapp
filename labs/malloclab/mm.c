@@ -91,19 +91,19 @@ place_free_block(void* sp)
     if (free_start == NULL)
     {
         free_start       = sp;
-        void** curr_pred = sp + WSIZE;
-        void** curr_succ = sp + WSIZE + PTRSIZE;
+        void** curr_pred = (void**)((char*)sp + WSIZE);
+        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
         *curr_pred       = NULL;
         *curr_succ       = NULL;
         return;
     }
 
     void** tmp         = (void**)free_start;
-    void** before_pred = (void**)(free_start + WSIZE);
-    void** curr_succ   = sp + WSIZE + PTRSIZE;
+    void** before_pred = (void**)((char*)free_start + WSIZE);
+    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
     *curr_succ         = tmp;
     *before_pred       = sp;
-    void** before_curr = (void**)(sp + WSIZE);
+    void** before_curr = (void**)((char*)sp + WSIZE);
     *before_curr       = NULL;
 
     // done.
@@ -194,6 +194,7 @@ mm_init(void)
 static void*
 find_fit(size_t asize)
 {
+    // return bp.
     char* sp     = mem_heap_lo(); // start point.
     int   offset = 4;
     char* bp     = sp + (offset * WSIZE); // the first bp
@@ -219,6 +220,19 @@ find_fit(size_t asize)
                 bp = NEXT_BLKP(bp);
             }
         }
+    }
+}
+
+static void*
+find_fit_explicit(size_t asize)
+{
+    // return bp.
+    void* curr = free_start;
+
+    while (1)
+    {
+        size_t size = GET_SIZE(curr);
+        // if (size)
     }
 }
 
