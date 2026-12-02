@@ -63,6 +63,8 @@ team_t team = {
 #define NEXT_BLKP(bp) ((char*)(bp) + GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - WSIZE)))
 #define PREV_BLKP(bp) ((char*)(bp) - GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - DSIZE)))
 
+#define ptr_t unsinged long long
+
 // it should be the first place..
 char* free_start = NULL;
 
@@ -88,13 +90,21 @@ place_free_block(void* sp)
     // sp -> start point of block.
     if (free_start == NULL)
     {
-        free_start = sp;
+        free_start       = sp;
+        void** curr_pred = sp + WSIZE;
+        void** curr_succ = sp + WSIZE + PTRSIZE;
+        *curr_pred       = NULL;
+        *curr_succ       = NULL;
         return;
     }
 
-    char* before_pred = (char*)free_start + WSIZE;
-    char* curr_succ   = (char*)free_start;
-    before_pred       = sp;
+    void** tmp         = (void**)free_start;
+    void** before_pred = (void**)(free_start + WSIZE);
+    void** curr_succ   = sp + WSIZE + PTRSIZE;
+    *curr_succ         = tmp;
+    *before_pred       = sp;
+    void** before_curr = (void**)(sp + WSIZE);
+    *before_curr       = NULL;
 
     // done.
     free_start = sp;
