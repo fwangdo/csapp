@@ -74,6 +74,7 @@ char* free_start = NULL;
 static void*
 get_free_pred(void* bp)
 {
+    // input is bp
     return (char*)bp - (DSIZE * 2);
 }
 
@@ -81,34 +82,24 @@ get_free_pred(void* bp)
 static void*
 get_succ_pred(void* bp)
 {
+    // input is bp
     return (char*)bp - DSIZE;
 }
 
-// 3. insert free on the first place.
-static void
-place_free_block(void* sp)
+// preliminaries.
+static void*
+get_bp_from_sp(void* sp, int is_free)
 {
-    // sp -> start point of block.
-    if (free_start == NULL)
+    // sp means starting point of "block"
+    // this funciton should know the location of "payload" another known as block pointer.
+    if (is_free)
     {
-        free_start       = sp;
-        void** curr_pred = (void**)((char*)sp + WSIZE);
-        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
-        *curr_pred       = NULL;
-        *curr_succ       = NULL;
-        return;
+        return (void*)(char*)sp + WSIZE + PTRSIZE + PTRSIZE;
     }
-
-    void** tmp         = (void**)free_start;
-    void** before_pred = (void**)((char*)free_start + WSIZE);
-    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
-    *curr_succ         = tmp;
-    *before_pred       = sp;
-    void** before_curr = (void**)((char*)sp + WSIZE);
-    *before_curr       = NULL;
-
-    // done.
-    free_start = sp;
+    else
+    {
+        return (void*)(char*)sp + WSIZE;
+    }
 }
 
 // vars.
@@ -182,8 +173,6 @@ mm_init(void)
     // epilogue.
     PUT(heap_listp + (3 * WSIZE), PACK(0, 1));
     heap_listp += (2 * WSIZE);
-    free_start = heap_listp;
-
     if (extend_heap(CHUNKSIZE / WSIZE) == NULL)
     {
         return -1;
@@ -228,12 +217,34 @@ static void*
 find_fit_explicit(size_t asize)
 {
     // return bp.
-    void* curr = free_start;
+    if (free_start == NULL)
+    {
+        printf("It ain't initailized.");
+        return NULL;
+    }
+
+    int   is_free = 1;
+    void* curr_sp = free_start;
 
     while (1)
     {
-        size_t size = GET_SIZE(curr);
-        // if (size)
+        size_t size    = GET_SIZE(curr_sp);
+        void*  curr_bp = get_bp_from_sp(curr_sp, is_free);
+
+        // check the size.
+        if (size >= asize)
+        {
+            return curr_bp; // found.
+        }
+
+        // check whether the ptr is the end of free lists.
+        // note that we should check before going to next ptr.
+        if (get_succ_pred(curr_bp) == NULL)
+        {
+            return NULL;
+        }
+        // next.
+        curr_sp = (char*)curr_sp + size;
     }
 }
 
@@ -269,6 +280,33 @@ place(void* bp, size_t asize)
     return;
 }
 
+static void
+place_explicit(void* sp, size_t asize)
+{
+    // TODO, we need to use size.
+    // sp -> start point of block.
+    if (free_start == NULL)
+    {
+        free_start       = sp;
+        void** curr_pred = (void**)((char*)sp + WSIZE);
+        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
+        *curr_pred       = NULL;
+        *curr_succ       = NULL;
+        return;
+    }
+
+    void** tmp         = (void**)free_start;
+    void** before_pred = (void**)((char*)free_start + WSIZE);
+    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
+    *curr_succ         = tmp;
+    *before_pred       = sp;
+    void** before_curr = (void**)((char*)sp + WSIZE);
+    *before_curr       = NULL;
+
+    // done.
+    free_start = sp;
+}
+
 /*
  * mm_malloc - Allocate a block by incrementing the brk pointer.
  *     Always allocate a block whose size is a multiple of the alignment.
@@ -292,9 +330,9 @@ mm_malloc(size_t size)
         asize = DSIZE * ((size + (DSIZE) + (DSIZE - 1)) / DSIZE);
 
     /* Search the free list for a fit */
-    if ((bp = find_fit(asize)) != NULL)
+    if ((bp = find_fit_explicit(asize)) != NULL)
     {
-        place(bp, asize);
+        place_explicit(bp, asize);
         return bp;
     }
 
