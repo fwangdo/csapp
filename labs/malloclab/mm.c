@@ -102,6 +102,47 @@ get_bp_from_sp(void* sp, int is_free)
     }
 }
 
+static void*
+get_sp_from_bp(void* bp, int is_free)
+{
+    // sp means starting point of "block"
+    // this funciton should know the location of "payload" another known as block pointer.
+    if (is_free)
+    {
+        return (void*)(char*)bp - WSIZE - PTRSIZE - PTRSIZE;
+    }
+    else
+    {
+        return (void*)(char*)bp - WSIZE;
+    }
+}
+
+static void
+place_free_lists(void* sp)
+{
+    // needed when you use "free"
+    if (free_start == NULL)
+    {
+        free_start       = sp;
+        void** curr_pred = (void**)((char*)sp + WSIZE);
+        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
+        *curr_pred       = NULL;
+        *curr_succ       = NULL;
+        return;
+    }
+
+    void** tmp         = (void**)free_start;
+    void** before_pred = (void**)((char*)free_start + WSIZE);
+    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
+    *curr_succ         = tmp;
+    *before_pred       = sp;
+    void** before_curr = (void**)((char*)sp + WSIZE);
+    *before_curr       = NULL;
+
+    // done.
+    free_start = sp;
+}
+
 // vars.
 static char* heap_listp = NULL;
 
@@ -281,30 +322,8 @@ place(void* bp, size_t asize)
 }
 
 static void
-place_explicit(void* sp, size_t asize)
+place_explicit(void* bp, size_t asize)
 {
-    // TODO, we need to use size.
-    // sp -> start point of block.
-    if (free_start == NULL)
-    {
-        free_start       = sp;
-        void** curr_pred = (void**)((char*)sp + WSIZE);
-        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
-        *curr_pred       = NULL;
-        *curr_succ       = NULL;
-        return;
-    }
-
-    void** tmp         = (void**)free_start;
-    void** before_pred = (void**)((char*)free_start + WSIZE);
-    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
-    *curr_succ         = tmp;
-    *before_pred       = sp;
-    void** before_curr = (void**)((char*)sp + WSIZE);
-    *before_curr       = NULL;
-
-    // done.
-    free_start = sp;
 }
 
 /*
