@@ -66,6 +66,21 @@ team_t team = {
 
 #define ptr_t unsinged long long
 
+// spec of node in explicit lists
+/*
+sp--------------------------
+WSZIE -> HEADER
+----------------------------
+PTRSIZE -> PRED_PTR(sp)
+----------------------------
+PTRSIZE -> SUCC_PTR(sp)
+bp--------------------------
+payload
+----------------------------
+WSIZE -> FOOTER
+----------------------------
+*/
+
 // it should be the first place..
 char* free_start = NULL;
 
@@ -121,6 +136,7 @@ static void
 place_free_lists(void* sp)
 {
     // needed when you use "free"
+    // place the block on the free start ptr.
     if (free_start == NULL)
     {
         free_start       = sp;
@@ -296,7 +312,7 @@ place(void* bp, size_t asize)
     size_t original_size = GET_SIZE(HDRP(bp));
     // note that, we need to ensure a memory size at least DSIZE.
     size_t left = original_size - asize;
-    if (left >= 4 * DSIZE)
+    if (left >= 2 * DSIZE)
     {
         // goal.
         char* header = HDRP(bp);
@@ -324,6 +340,34 @@ place(void* bp, size_t asize)
 static void
 place_explicit(void* bp, size_t asize)
 {
+    void*  sp            = get_bp_from_sp(bp, 1);
+    size_t original_size = GET_SIZE(sp);
+    size_t left          = original_size - asize;
+
+    // ptr for next.
+    void* next_pred_ptr;
+    void* next_succ_ptr;
+
+    if (left >= 4 * DSIZE)
+    {
+        // goal.
+        PUT((char*)sp, PACK(asize, 1));
+        char* footer = (char*)(sp) + asize - WSIZE;
+        PUT(footer, PACK(asize, 1));
+
+        // new.
+        void* next_header = (char*)footer + WSIZE;
+        PUT(next_header, PACK(left, 0));
+        char* next_footer = next_header + original_size - WSIZE;
+        PUT(next_footer, PACK(left, 0));
+    }
+    else
+    {
+        PUT((char*)sp, PACK(original_size, 1));
+        char* footer = (char*)(sp) + original_size - WSIZE;
+        PUT(footer, PACK(original_size, 1));
+    }
+    return;
 }
 
 /*
