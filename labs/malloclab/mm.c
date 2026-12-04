@@ -132,6 +132,21 @@ get_sp_from_bp(void* bp, int is_free)
     }
 }
 
+// based on sp.
+static void*
+get_pred_ptr(void* sp)
+{
+    // it's for free node only.
+    return (char*)sp + WSIZE;
+}
+
+static void*
+get_succ_ptr(void* sp)
+{
+    // it's for free node only.
+    return (char*)sp + WSIZE + PTRSIZE;
+}
+
 static void
 place_free_lists(void* sp)
 {
@@ -165,6 +180,42 @@ static char* heap_listp = NULL;
 static void*
 coalesce(void* bp)
 {
+    size_t prev_alloc = GET_ALLOC(FTRP(PREV_BLKP(bp)));
+    size_t next_alloc = GET_ALLOC(HDRP(NEXT_BLKP(bp)));
+    size_t size       = GET_SIZE(HDRP(bp));
+
+    if (prev_alloc && next_alloc)
+    { /* Case 1 */
+        return bp;
+    }
+
+    else if (prev_alloc && !next_alloc)
+    { /* Case 2 */
+        size += GET_SIZE(HDRP(NEXT_BLKP(bp)));
+        PUT(HDRP(bp), PACK(size, 0));
+        PUT(FTRP(bp), PACK(size, 0));
+    }
+    else if (!prev_alloc && next_alloc)
+    { /* Case 3 */
+        size += GET_SIZE(HDRP(PREV_BLKP(bp)));
+        PUT(FTRP(bp), PACK(size, 0));
+        PUT(HDRP(PREV_BLKP(bp)), PACK(size, 0));
+        bp = PREV_BLKP(bp);
+    }
+    else
+    { /* Case 4 */
+        size += GET_SIZE(HDRP(PREV_BLKP(bp))) + GET_SIZE(FTRP(NEXT_BLKP(bp)));
+        PUT(HDRP(PREV_BLKP(bp)), PACK(size, 0));
+        PUT(FTRP(NEXT_BLKP(bp)), PACK(size, 0));
+        bp = PREV_BLKP(bp);
+    }
+    return bp;
+}
+
+static void*
+coalesce_explicit(void* bp)
+{
+    /* TODO */
     size_t prev_alloc = GET_ALLOC(FTRP(PREV_BLKP(bp)));
     size_t next_alloc = GET_ALLOC(HDRP(NEXT_BLKP(bp)));
     size_t size       = GET_SIZE(HDRP(bp));
@@ -345,8 +396,8 @@ place_explicit(void* bp, size_t asize)
     size_t left          = original_size - asize;
 
     // ptr for next.
-    void* next_pred_ptr;
-    void* next_succ_ptr;
+    void* curr_pred_ptr;
+    void* curr_succ_ptr;
 
     if (left >= 4 * DSIZE)
     {
@@ -360,12 +411,16 @@ place_explicit(void* bp, size_t asize)
         PUT(next_header, PACK(left, 0));
         char* next_footer = next_header + original_size - WSIZE;
         PUT(next_footer, PACK(left, 0));
+
+        // connection.
     }
     else
     {
         PUT((char*)sp, PACK(original_size, 1));
         char* footer = (char*)(sp) + original_size - WSIZE;
         PUT(footer, PACK(original_size, 1));
+
+        // connection.
     }
     return;
 }
