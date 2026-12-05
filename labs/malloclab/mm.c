@@ -107,11 +107,11 @@ get_bp_from_sp(void* sp, int is_free)
     // this funciton should know the location of "payload" another known as block pointer.
     if (is_free)
     {
-        return (void*)(char*)sp + WSIZE + PTRSIZE + PTRSIZE;
+        return (void*)((char*)sp + WSIZE + PTRSIZE + PTRSIZE);
     }
     else
     {
-        return (void*)(char*)sp + WSIZE;
+        return (void*)((char*)sp + WSIZE);
     }
 }
 
@@ -122,11 +122,11 @@ get_sp_from_bp(void* bp, int is_free)
     // this funciton should know the location of "payload" another known as block pointer.
     if (is_free)
     {
-        return (void*)(char*)bp - WSIZE - PTRSIZE - PTRSIZE;
+        return (void*)((char*)bp - WSIZE - PTRSIZE - PTRSIZE);
     }
     else
     {
-        return (void*)(char*)bp - WSIZE;
+        return (void*)((char*)bp - WSIZE);
     }
 }
 
@@ -340,17 +340,15 @@ find_fit_explicit(size_t asize)
     // return bp.
     if (free_start == NULL)
     {
-        printf("It ain't initailized.");
         return NULL;
     }
 
-    int   is_free = 1;
     void* curr_sp = free_start;
 
     while (1)
     {
         size_t size    = GET_SIZE(curr_sp);
-        void*  curr_bp = get_bp_from_sp(curr_sp, is_free);
+        void*  curr_bp = get_bp_from_sp(curr_sp, 1);
 
         // check the size.
         if (size >= asize)
@@ -360,12 +358,13 @@ find_fit_explicit(size_t asize)
 
         // check whether the ptr is the end of free lists.
         // note that we should check before going to next ptr.
-        if (get_succ_pred(curr_bp) == NULL)
+        void** curr_succ = get_succ_ptr(curr_sp);
+        if (*curr_succ == NULL)
         {
             return NULL;
         }
         // next.
-        curr_sp = (char*)curr_sp + size;
+        curr_sp = *curr_succ;
     }
 }
 
