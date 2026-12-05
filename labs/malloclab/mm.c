@@ -387,15 +387,23 @@ place(void* bp, size_t asize)
 }
 
 static void
+connect(void* sp, void* pred_sp, void* succ_sp)
+{
+    // 1. pred and succ are valid.
+    // 2. pred valid, succ not valid
+    // 3. pred not valid, succ valid
+    // 4. both not valid.
+}
+
+static void
 place_explicit(void* bp, size_t asize)
 {
     void*  sp            = get_bp_from_sp(bp, 1);
     size_t original_size = GET_SIZE(sp);
     size_t left          = original_size - asize;
 
-    // ptr for next.
-    void* curr_pred_ptr;
-    void* curr_succ_ptr;
+    void* pred_sp = (char*)sp + WSIZE;
+    void* succ_sp = (char*)pred_sp + PTRSIZE;
 
     if (left >= 4 * DSIZE)
     {
@@ -407,7 +415,7 @@ place_explicit(void* bp, size_t asize)
         // new.
         void* next_header = (char*)footer + WSIZE;
         PUT(next_header, PACK(left, 0));
-        char* next_footer = next_header + original_size - WSIZE;
+        char* next_footer = next_header + left - WSIZE;
         PUT(next_footer, PACK(left, 0));
 
         // connection.
