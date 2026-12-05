@@ -64,8 +64,6 @@ team_t team = {
 #define NEXT_BLKP(bp) ((char*)(bp) + GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - WSIZE)))
 #define PREV_BLKP(bp) ((char*)(bp) - GET_SIZE(((char*)(bp) - (PTRSIZE * 2) - DSIZE)))
 
-#define ptr_t unsinged long long
-
 // spec of node in explicit lists
 /*
 sp--------------------------
