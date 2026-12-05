@@ -80,7 +80,7 @@ WSIZE -> FOOTER
 */
 
 // it should be the first place..
-char* free_start = NULL;
+void* free_start = NULL;
 
 // functions for explicit free lists.
 // 1. get 'free' predecessor
@@ -260,6 +260,21 @@ extend_heap(size_t words)
     return coalesce(bp);
 }
 
+static void*
+extend_heap_explicit(size_t words)
+{
+    char*  bp;
+    size_t size;
+    /* Allocate an even number of words to maintain alignment */
+    size = (words % 2) ? (words + 1) * WSIZE : words * WSIZE;
+    if ((long)(bp = mem_sbrk(size)) == -1) return NULL;
+    PUT(HDRP(bp), PACK(size, 0));         /* Free block header */
+    PUT(FTRP(bp), PACK(size, 0));         /* Free block footer */
+    PUT(HDRP(NEXT_BLKP(bp)), PACK(0, 1)); /* New epilogue header */
+    free_start = bp - WSIZE;
+    return coalesce(bp);
+}
+
 /*
  * mm_init - initialize the malloc package.
  */
@@ -389,10 +404,68 @@ place(void* bp, size_t asize)
 static void
 connect(void* sp, void* pred_sp, void* succ_sp)
 {
+    void** curr_pred = get_pred_ptr(sp);
+    void** curr_succ = get_succ_ptr(sp);
+    *curr_pred       = pred_sp;
+    *curr_succ       = succ_sp;
+
     // 1. pred and succ are valid.
+    if (pred_sp != NULL && succ_sp != NULL)
+    {
+        void** pred_succ = get_succ_ptr(pred_sp);
+        void** succ_pred = get_pred_ptr(succ_sp);
+        *pred_succ       = sp;
+        *succ_pred       = sp;
+    }
     // 2. pred valid, succ not valid
+    else if (pred_sp != NULL && succ_sp == NULL)
+    {
+        void** pred_succ = get_succ_ptr(pred_sp);
+        *pred_succ       = sp;
+    }
     // 3. pred not valid, succ valid
+    else if (pred_sp == NULL && succ_sp != NULL)
+    {
+        void** succ_pred = get_pred_ptr(succ_sp);
+        *succ_pred       = pred_sp;
+    }
     // 4. both not valid.
+    else
+    {
+        // there is only one free node.
+        free_start = sp;
+    }
+}
+
+static void
+connect_no_split(void* pred_sp, void* succ_sp)
+{
+    // 1. pred and succ are valid.
+    if (pred_sp != NULL && succ_sp != NULL)
+    {
+        void** pred_succ = get_succ_ptr(pred_sp);
+        void** succ_pred = get_pred_ptr(succ_sp);
+        *pred_succ       = succ_sp;
+        *succ_pred       = pred_sp;
+    }
+    // 2. pred valid, succ not valid
+    else if (pred_sp != NULL && succ_sp == NULL)
+    {
+        void** pred_succ = get_succ_ptr(pred_sp);
+        *pred_succ       = succ_sp;
+    }
+    // 3. pred not valid, succ valid
+    else if (pred_sp == NULL && succ_sp != NULL)
+    {
+        void** succ_pred = get_pred_ptr(succ_sp);
+        *succ_pred       = pred_sp;
+    }
+    // 4. both not valid.
+    else
+    {
+        // no free block.
+        free_start = NULL;
+    }
 }
 
 static void
@@ -407,7 +480,7 @@ place_explicit(void* bp, size_t asize)
 
     if (left >= 4 * DSIZE)
     {
-        // goal.
+        // split.
         PUT((char*)sp, PACK(asize, 1));
         char* footer = (char*)(sp) + asize - WSIZE;
         PUT(footer, PACK(asize, 1));
@@ -419,14 +492,17 @@ place_explicit(void* bp, size_t asize)
         PUT(next_footer, PACK(left, 0));
 
         // connection.
+        connect(sp, pred_sp, succ_sp);
     }
     else
     {
+        // no split case.
         PUT((char*)sp, PACK(original_size, 1));
         char* footer = (char*)(sp) + original_size - WSIZE;
         PUT(footer, PACK(original_size, 1));
 
         // connection.
+        connect_no_split(pred_sp, succ_sp);
     }
     return;
 }
@@ -462,8 +538,12 @@ mm_malloc(size_t size)
 
     /* No fit found. Get more memory and place the block */
     extendsize = MAX(asize, CHUNKSIZE);
-    if ((bp = extend_heap(extendsize / WSIZE)) == NULL) return NULL;
-    place(bp, asize);
+    // should change.
+    if ((bp = extend_heap_explicit(extendsize / WSIZE)) == NULL)
+    {
+        return NULL;
+    }
+    place_explicit(bp, asize);
     return bp;
 }
 
