@@ -480,14 +480,14 @@ place_explicit(void* bp, size_t asize)
     if (left >= 4 * DSIZE)
     {
         // split.
-        PUT((char*)sp, PACK(asize, 1));
+        PUT(sp, PACK(asize, 1));
         char* footer = (char*)(sp) + asize - WSIZE;
         PUT(footer, PACK(asize, 1));
 
         // new.
         void* next_header = (char*)footer + WSIZE;
         PUT(next_header, PACK(left, 0));
-        char* next_footer = next_header + left - WSIZE;
+        char* next_footer = (char*)next_header + left - WSIZE;
         PUT(next_footer, PACK(left, 0));
 
         // connection.
@@ -496,7 +496,7 @@ place_explicit(void* bp, size_t asize)
     else
     {
         // no split case.
-        PUT((char*)sp, PACK(original_size, 1));
+        PUT(sp, PACK(original_size, 1));
         char* footer = (char*)(sp) + original_size - WSIZE;
         PUT(footer, PACK(original_size, 1));
 
