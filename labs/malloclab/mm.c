@@ -153,8 +153,8 @@ place_free_lists(void* sp)
     if (free_start == NULL)
     {
         free_start       = sp;
-        void** curr_pred = (void**)((char*)sp + WSIZE);
-        void** curr_succ = (void**)((char*)sp + WSIZE + PTRSIZE);
+        void** curr_pred = (void**)(get_pred_ptr(sp));
+        void** curr_succ = (void**)(get_succ_ptr(sp));
         *curr_pred       = NULL;
         *curr_succ       = NULL;
         return;
@@ -162,11 +162,11 @@ place_free_lists(void* sp)
 
     void** tmp         = (void**)free_start;
     void** before_pred = (void**)((char*)free_start + WSIZE);
-    void** curr_succ   = (void**)((char*)sp + WSIZE + PTRSIZE);
+    void** curr_succ   = (void**)(get_succ_ptr(sp));
     *curr_succ         = tmp;
     *before_pred       = sp;
-    void** before_curr = (void**)((char*)sp + WSIZE);
-    *before_curr       = NULL;
+    void** curr_pred   = (void**)(get_pred_ptr(sp));
+    *curr_pred         = NULL;
 
     // done.
     free_start = sp;
@@ -401,12 +401,13 @@ place(void* bp, size_t asize)
 }
 
 static void
-connect(void* sp, void* pred_sp, void* succ_sp)
+connect(void* sp)
 {
     void** curr_pred = get_pred_ptr(sp);
     void** curr_succ = get_succ_ptr(sp);
-    *curr_pred       = pred_sp;
-    *curr_succ       = succ_sp;
+
+    void* pred_sp = *curr_pred;
+    void* succ_sp = *curr_succ;
 
     // 1. pred and succ are valid.
     if (pred_sp != NULL && succ_sp != NULL)
@@ -474,8 +475,8 @@ place_explicit(void* bp, size_t asize)
     size_t original_size = GET_SIZE(sp);
     size_t left          = original_size - asize;
 
-    void* pred_sp = (char*)sp + WSIZE;
-    void* succ_sp = (char*)pred_sp + PTRSIZE;
+    void* pred_sp = get_pred_ptr(sp);
+    void* succ_sp = get_succ_ptr(sp);
 
     if (left >= 4 * DSIZE)
     {
@@ -491,7 +492,7 @@ place_explicit(void* bp, size_t asize)
         PUT(next_footer, PACK(left, 0));
 
         // connection.
-        connect(sp, pred_sp, succ_sp);
+        connect(sp);
     }
     else
     {
