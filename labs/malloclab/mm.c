@@ -426,8 +426,10 @@ connect(void* sp)
     // 3. pred not valid, succ valid
     else if (pred_sp == NULL && succ_sp != NULL)
     {
+        // succ is the only one free node.
         void** succ_pred = get_pred_ptr(succ_sp);
-        *succ_pred       = pred_sp;
+        *succ_pred       = sp;
+        free_start       = sp;
     }
     // 4. both not valid.
     else
@@ -438,8 +440,11 @@ connect(void* sp)
 }
 
 static void
-connect_no_split(void* pred_sp, void* succ_sp)
+connect_no_split(void** pred_sp_, void** succ_sp_)
 {
+    void* pred_sp = *pred_sp_;
+    void* succ_sp = *succ_sp_;
+
     // 1. pred and succ are valid.
     if (pred_sp != NULL && succ_sp != NULL)
     {
@@ -459,6 +464,7 @@ connect_no_split(void* pred_sp, void* succ_sp)
     {
         void** succ_pred = get_pred_ptr(succ_sp);
         *succ_pred       = pred_sp;
+        free_start       = succ_sp;
     }
     // 4. both not valid.
     else
