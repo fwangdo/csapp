@@ -263,6 +263,7 @@ extend_heap(size_t words)
 static void*
 extend_heap_explicit(size_t words)
 {
+    // TODO
     char*  bp;
     size_t size;
     /* Allocate an even number of words to maintain alignment */
