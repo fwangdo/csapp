@@ -402,13 +402,13 @@ place(void* bp, size_t asize)
 }
 
 static void
-connect(void* sp)
+connect(void* sp, void* pred_sp, void* succ_sp)
 {
     void** curr_pred = get_pred_ptr(sp);
     void** curr_succ = get_succ_ptr(sp);
 
-    void* pred_sp = *curr_pred;
-    void* succ_sp = *curr_succ;
+    *curr_pred = pred_sp;
+    *curr_succ = succ_sp;
 
     // 1. pred and succ are valid.
     if (pred_sp != NULL && succ_sp != NULL)
@@ -478,7 +478,7 @@ connect_no_split(void** pred_sp_, void** succ_sp_)
 static void
 place_explicit(void* bp, size_t asize)
 {
-    void*  sp            = get_bp_from_sp(bp, 1);
+    void*  sp            = get_sp_from_bp(bp, 1);
     size_t original_size = GET_SIZE(sp);
     size_t left          = original_size - asize;
 
@@ -488,18 +488,21 @@ place_explicit(void* bp, size_t asize)
     if (left >= 4 * DSIZE)
     {
         // split.
+        void** curr_pred = get_pred_ptr(sp);
+        void** curr_succ = get_succ_ptr(sp);
+
         PUT(sp, PACK(asize, 1));
         char* footer = (char*)(sp) + asize - WSIZE;
         PUT(footer, PACK(asize, 1));
 
-        // new.
+        // ne.
         void* next_header = (char*)footer + WSIZE;
         PUT(next_header, PACK(left, 0));
         char* next_footer = (char*)next_header + left - WSIZE;
         PUT(next_footer, PACK(left, 0));
 
         // connection.
-        connect(sp);
+        connect(next_header, *curr_pred, *curr_succ);
     }
     else
     {
@@ -532,9 +535,9 @@ mm_malloc(size_t size)
 
     /* Adjust block size to include overhead and alignment reqs. */
     if (size <= DSIZE)
-        asize = 2 * DSIZE;
+        asize = 4 * DSIZE;
     else
-        asize = DSIZE * ((size + (DSIZE) + (DSIZE - 1)) / DSIZE);
+        asize = DSIZE * ((size + (DSIZE * 3) + (DSIZE - 1)) / DSIZE);
 
     /* Search the free list for a fit */
     if ((bp = find_fit_explicit(asize)) != NULL)
