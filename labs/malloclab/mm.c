@@ -10,7 +10,6 @@
  * comment that gives a high level description of your solution.
  */
 #include <assert.h>
-#include <cstddef>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -212,39 +211,65 @@ coalesce(void* bp)
 }
 
 static void*
-coalesce_explicit(void* bp)
+coalesce_explicit(void* sp)
 {
+    // we should return block point(bp) which is starting point of payload.
     /* TODO */
-    size_t prev_alloc = GET_ALLOC(FTRP(PREV_BLKP(bp)));
-    size_t next_alloc = GET_ALLOC(HDRP(NEXT_BLKP(bp)));
-    size_t size       = GET_SIZE(HDRP(bp));
+    size_t original_size = GET_SIZE(sp);
+    size_t size          = GET_SIZE(sp);
+    void*  pred_footer   = (char*)sp - WSIZE;
+    void*  succ_header   = (char*)sp + size;
+
+    size_t prev_alloc = GET_ALLOC(pred_footer);
+    size_t next_alloc = GET_ALLOC(succ_header);
+
+    void** curr_pred = get_pred_ptr(sp);
+    void** curr_succ = get_succ_ptr(sp);
 
     if (prev_alloc && next_alloc)
     { /* Case 1 */
-        return bp;
+        return get_bp_from_sp(sp, 1);
     }
 
     else if (prev_alloc && !next_alloc)
     { /* Case 2 */
-        size += GET_SIZE(HDRP(NEXT_BLKP(bp)));
-        PUT(HDRP(bp), PACK(size, 0));
-        PUT(FTRP(bp), PACK(size, 0));
+        size += GET_SIZE(succ_header);
+        void* curr_header = sp;
+        void* succ_footer = (char*)sp + size - WSIZE;
+        PUT(curr_header, PACK(size, 0));
+        PUT(succ_footer, PACK(size, 0));
+        // connection. pred_succ -> curr_succ
+        void** succ_succ = get_succ_ptr(succ_header);
+        *curr_succ       = *succ_succ;
+        sp               = curr_header; // redundant.
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
-        size += GET_SIZE(HDRP(PREV_BLKP(bp)));
-        PUT(FTRP(bp), PACK(size, 0));
-        PUT(HDRP(PREV_BLKP(bp)), PACK(size, 0));
-        bp = PREV_BLKP(bp);
+        size += GET_SIZE(pred_footer);
+        void* curr_footer = (char*)sp + original_size - WSIZE;
+        void* pred_header = (char*)sp - GET_SIZE(pred_footer);
+        PUT(curr_footer, PACK(size, 0));
+        PUT(pred_header, PACK(size, 0));
+        // connection. pred_succ -> curr_succ
+        void** pred_succ = get_succ_ptr(pred_header);
+        *pred_succ       = *curr_succ;
+        sp               = pred_header;
     }
     else
     { /* Case 4 */
-        size += GET_SIZE(HDRP(PREV_BLKP(bp))) + GET_SIZE(FTRP(NEXT_BLKP(bp)));
-        PUT(HDRP(PREV_BLKP(bp)), PACK(size, 0));
-        PUT(FTRP(NEXT_BLKP(bp)), PACK(size, 0));
-        bp = PREV_BLKP(bp);
+        // packing.
+        void* pred_header = (char*)sp - GET_SIZE(pred_footer);
+        void* succ_footer = (char*)sp + GET_SIZE(succ_header) - WSIZE;
+        size += GET_SIZE(pred_header) + GET_SIZE(succ_footer);
+        PUT(pred_header, PACK(size, 0));
+        PUT(succ_footer, PACK(size, 0));
+        //
+        void** pred_succ = get_succ_ptr(pred_header);
+        void** succ_succ = get_succ_ptr(succ_header);
+        *pred_succ       = *succ_succ;
+        sp               = pred_header;
     }
-    return bp;
+    return get_bp_from_sp(sp, 1);
 }
 
 static void*
@@ -295,7 +320,7 @@ extend_heap_explicit(size_t words)
         free_start       = header;
     }
 
-    return coalesce_explicit(bp);
+    return coalesce_explicit(header);
 }
 
 /*
