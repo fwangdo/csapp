@@ -10,6 +10,7 @@
  * comment that gives a high level description of your solution.
  */
 #include <assert.h>
+#include <cstddef>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -264,16 +265,37 @@ static void*
 extend_heap_explicit(size_t words)
 {
     // TODO
-    char*  bp;
+    char*  temp;
     size_t size;
     /* Allocate an even number of words to maintain alignment */
     size = (words % 2) ? (words + 1) * WSIZE : words * WSIZE;
-    if ((long)(bp = mem_sbrk(size)) == -1) return NULL;
-    PUT(HDRP(bp), PACK(size, 0));         /* Free block header */
-    PUT(FTRP(bp), PACK(size, 0));         /* Free block footer */
-    PUT(HDRP(NEXT_BLKP(bp)), PACK(0, 1)); /* New epilogue header */
-    free_start = bp - WSIZE;
-    return coalesce(bp);
+    if ((long)(temp = mem_sbrk(size)) == -1) return NULL;
+
+    void* header = temp - WSIZE;
+    void* footer = header + size - WSIZE;
+    PUT(header, PACK(size, 0));             /* Free block header */
+    PUT(footer, PACK(size, 0));             /* Free block footer */
+    PUT((char*)footer + WSIZE, PACK(0, 1)); /* New epilogue header */
+
+    // consider free lists.
+    void** curr_pred = (void**)((char*)header + WSIZE);
+    void** curr_succ = (void**)((char*)header + WSIZE + PTRSIZE);
+    *curr_pred       = NULL;
+    if (free_start == NULL)
+    {
+        free_start = header;
+        *curr_succ = NULL;
+    }
+    else
+    {
+        char*  succ      = free_start;
+        void** succ_pred = (void**)(succ + WSIZE);
+        *succ_pred       = header;
+        *curr_succ       = succ;
+        free_start       = header;
+    }
+
+    return coalesce_explicit(bp);
 }
 
 /*
@@ -282,6 +304,7 @@ extend_heap_explicit(size_t words)
 int
 mm_init(void)
 {
+    fprintf(stderr, "[LOG]: init starts\n");
     if ((heap_listp = mem_sbrk(4 * WSIZE)) == (void*)-1)
     {
         return -1;
@@ -295,7 +318,7 @@ mm_init(void)
     // epilogue.
     PUT(heap_listp + (3 * WSIZE), PACK(0, 1));
     heap_listp += (2 * WSIZE);
-    if (extend_heap(CHUNKSIZE / WSIZE) == NULL)
+    if (extend_heap_explicit(CHUNKSIZE / WSIZE) == NULL)
     {
         return -1;
     }
