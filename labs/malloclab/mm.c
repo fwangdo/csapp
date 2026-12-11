@@ -210,11 +210,23 @@ coalesce(void* bp)
     return bp;
 }
 
+static void
+insert(void** head, void** tail)
+{
+    void* old_start  = free_start;
+    free_start       = head;
+    void** tail_succ = get_succ_ptr(tail);
+    *tail_succ       = old_start;
+}
+
 static void*
 coalesce_explicit(void* sp)
 {
     // we should return block point(bp) which is starting point of payload.
-    /* TODO */
+    /*
+        기존: start → A → 대상1 → X → Y → Z → 대상2 → B
+        재배치: start → X → Y → Z → A → 대상1 → 대상2 → B
+    */
     size_t original_size = GET_SIZE(sp);
     size_t size          = GET_SIZE(sp);
     void*  pred_footer   = (char*)sp - WSIZE;
@@ -242,6 +254,7 @@ coalesce_explicit(void* sp)
         void** succ_succ = get_succ_ptr(succ_header);
         *curr_succ       = *succ_succ;
         sp               = curr_header; // redundant.
+        // inner case.
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
