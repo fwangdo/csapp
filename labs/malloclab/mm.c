@@ -255,6 +255,9 @@ coalesce_explicit(void* sp)
         *curr_succ       = *succ_succ;
         sp               = curr_header; // redundant.
         // inner case.
+        // curr_succ, succ_pred.
+        void** succ_pred = get_pred_ptr(*curr_succ);
+        insert(curr_succ, succ_pred);
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
@@ -267,6 +270,9 @@ coalesce_explicit(void* sp)
         void** pred_succ = get_succ_ptr(pred_header);
         *pred_succ       = *curr_succ;
         sp               = pred_header;
+        // inner case.
+        // pred_succ, curr_pred
+        insert(pred_succ, curr_pred);
     }
     else
     { /* Case 4 */
@@ -281,6 +287,11 @@ coalesce_explicit(void* sp)
         void** succ_succ = get_succ_ptr(succ_header);
         *pred_succ       = *succ_succ;
         sp               = pred_header;
+        // inner case.
+        // pred_succ, curr_pred / curr_succ, succ_pred
+        void** succ_pred = get_pred_ptr(*curr_succ);
+        insert(pred_succ, curr_pred);
+        insert(curr_succ, succ_pred);
     }
     return get_bp_from_sp(sp, 1);
 }
