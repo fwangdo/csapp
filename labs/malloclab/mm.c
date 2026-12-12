@@ -10,6 +10,7 @@
  * comment that gives a high level description of your solution.
  */
 #include <assert.h>
+#include <cstddef>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -211,12 +212,34 @@ coalesce(void* bp)
 }
 
 static void
-insert(void** head, void** tail)
+insert(void** head, void** tail, void* aux)
 {
-    void* old_start  = free_start;
-    free_start       = head;
-    void** tail_succ = get_succ_ptr(tail);
-    *tail_succ       = old_start;
+    // aux -> tail's predecessor in logical perspective.
+    void* old_start = free_start;
+    free_start      = *head;
+    void* conn;
+
+    if (*tail != NULL)
+    {
+        void** tail_succ = get_succ_ptr(*tail);
+        *tail_succ       = old_start;
+        conn             = *tail;
+    }
+    else
+    {
+        *tail = old_start;
+        conn  = aux;
+    }
+
+    if (old_start != NULL)
+    {
+        // if it's null, we do not have to care about it.
+        void** old_start_pred = get_pred_ptr(old_start);
+        *old_start_pred       = conn;
+    }
+
+    void** head_pred = get_pred_ptr(*head);
+    *head_pred       = NULL;
 }
 
 static void*
@@ -226,14 +249,16 @@ coalesce_explicit(void* sp)
     /*
         기존: start → A → 대상1 → X → Y → Z → 대상2 → B
         재배치: start → X → Y → Z → A → 대상1 → 대상2 → B
+        pred, succ -> 논리적 연결관계
+        prev, next -> 물리적 연결관계(주소 인접)
     */
     size_t original_size = GET_SIZE(sp);
     size_t size          = GET_SIZE(sp);
-    void*  pred_footer   = (char*)sp - WSIZE;
-    void*  succ_header   = (char*)sp + size;
+    void*  prev_header   = (char*)sp - size;
+    void*  next_header   = (char*)sp + size;
 
-    size_t prev_alloc = GET_ALLOC(pred_footer);
-    size_t next_alloc = GET_ALLOC(succ_header);
+    size_t prev_alloc = GET_ALLOC(prev_header);
+    size_t next_alloc = GET_ALLOC(next_header);
 
     void** curr_pred = get_pred_ptr(sp);
     void** curr_succ = get_succ_ptr(sp);
@@ -245,19 +270,19 @@ coalesce_explicit(void* sp)
 
     else if (prev_alloc && !next_alloc)
     { /* Case 2 */
-        size += GET_SIZE(succ_header);
+        size += GET_SIZE(next_header);
         void* curr_header = sp;
-        void* succ_footer = (char*)sp + size - WSIZE;
+        void* next_footer = (char*)sp + size - WSIZE;
         PUT(curr_header, PACK(size, 0));
-        PUT(succ_footer, PACK(size, 0));
+        PUT(next_footer, PACK(size, 0));
         // connection. pred_succ -> curr_succ
-        void** succ_succ = get_succ_ptr(succ_header);
-        *curr_succ       = *succ_succ;
+        void** next_succ = get_succ_ptr(next_header);
+        *curr_succ       = *next_succ;
         sp               = curr_header; // redundant.
         // inner case.
         // curr_succ, succ_pred.
-        void** succ_pred = get_pred_ptr(*curr_succ);
-        insert(curr_succ, succ_pred);
+        void** next_pred = get_pred_ptr(*next_succ);
+        insert(curr_succ, next_pred, next_header); // next_pred can be null.
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
