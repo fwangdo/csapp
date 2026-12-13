@@ -11,6 +11,7 @@
  */
 #include <assert.h>
 #include <cstddef>
+#include <iterator>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -251,10 +252,14 @@ coalesce_explicit(void* sp)
         재배치: start → X → Y → Z → A → 대상1 → 대상2 → B
         pred, succ -> 논리적 연결관계
         prev, next -> 물리적 연결관계(주소 인접)
+
+        1. 첫 번째 노드는 반드시 pred가 null, 마지막 노드는 반드시 succ가 null.
+        2. null은 allocated로 취급한다. 병합할 수 없으니까.
     */
     size_t original_size = GET_SIZE(sp);
     size_t size          = GET_SIZE(sp);
-    void*  prev_header   = (char*)sp - size;
+    size_t prev_size     = GET_SIZE((char*)sp - WSIZE);
+    void*  prev_header   = (char*)sp - prev_size;
     void*  next_header   = (char*)sp + size;
 
     size_t prev_alloc = GET_ALLOC(prev_header);
@@ -267,20 +272,26 @@ coalesce_explicit(void* sp)
     { /* Case 1 */
         return get_bp_from_sp(sp, 1);
     }
-
     else if (prev_alloc && !next_alloc)
-    { /* Case 2 */
+    { /* Case 2 -> curr + next. */
         size += GET_SIZE(next_header);
         void* curr_header = sp;
         void* next_footer = (char*)sp + size - WSIZE;
         PUT(curr_header, PACK(size, 0));
         PUT(next_footer, PACK(size, 0));
-        // connection. pred_succ -> curr_succ
+
+        // connection. curr_succ -> next_succ, next_succ_prev -> curr_sp.
         void** next_succ = get_succ_ptr(next_header);
         *curr_succ       = *next_succ;
-        sp               = curr_header; // redundant.
+        if (*next_succ != NULL)
+        {
+            void** next_succ_prev = get_pred_ptr(*next_succ);
+            *next_succ_prev       = sp;
+            sp                    = curr_header; // redundant.
+        }
         // inner case.
         // curr_succ, succ_pred.
+        // TODO: how to select "tail"?
         void** next_pred = get_pred_ptr(*next_succ);
         insert(curr_succ, next_pred, next_header); // next_pred can be null.
     }
