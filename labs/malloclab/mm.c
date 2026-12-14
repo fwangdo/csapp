@@ -10,8 +10,6 @@
  * comment that gives a high level description of your solution.
  */
 #include <assert.h>
-#include <cstddef>
-#include <iterator>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -174,6 +172,35 @@ place_free_lists(void* sp)
     free_start = sp;
 }
 
+static void
+place_forward(void* sp)
+{
+    // 이 함수는 병합을 보다 쉽게 하기 위한 함수임.
+    // free lists 에서 인자로 들어온 블록을 지우고, 맨 앞으로 이동시키는 역할을 수행함.
+
+    void** curr_pred = get_pred_ptr(sp);
+    void** curr_succ = get_succ_ptr(sp);
+    // pred가 없는 경우 -> sp == free_start.
+    if (*curr_pred == NULL)
+    {
+        assert(sp == free_start);
+        return;
+    }
+    // succ가 없는 경우. -> 마지막.
+    if (*curr_succ == NULL)
+    {
+        // pred는 반드시 있음. pred의 succ를 null로 만들어주어야.
+        void** pred_succ = get_succ_ptr(*curr_pred);
+        *pred_succ       = NULL;
+
+        // sp를 맨 앞으로.sp의 succ를 old start로,
+        // old start의 pred를 sp로.
+        // free start는 sp로.
+        void* old_start = free_start;
+        free_start      = sp;
+    }
+}
+
 // vars.
 static char* heap_listp = NULL;
 
@@ -257,7 +284,7 @@ coalesce_explicit(void* sp)
         2. null은 allocated로 취급한다. 병합할 수 없으니까.
     */
     size_t original_size = GET_SIZE(sp);
-    size_t size          = GET_SIZE(sp);
+    size_t size          = original_size;
     size_t prev_size     = GET_SIZE((char*)sp - WSIZE);
     void*  prev_header   = (char*)sp - prev_size;
     void*  next_header   = (char*)sp + size;
@@ -265,15 +292,15 @@ coalesce_explicit(void* sp)
     size_t prev_alloc = GET_ALLOC(prev_header);
     size_t next_alloc = GET_ALLOC(next_header);
 
-    void** curr_pred = get_pred_ptr(sp);
-    void** curr_succ = get_succ_ptr(sp);
-
     if (prev_alloc && next_alloc)
     { /* Case 1 */
         return get_bp_from_sp(sp, 1);
     }
     else if (prev_alloc && !next_alloc)
     { /* Case 2 -> curr + next. */
+        place_free_lists(next_header);
+        place_free_lists(sp);
+
         size += GET_SIZE(next_header);
         void* curr_header = sp;
         void* next_footer = (char*)sp + size - WSIZE;
@@ -282,33 +309,35 @@ coalesce_explicit(void* sp)
 
         // connection. curr_succ -> next_succ, next_succ_prev -> curr_sp.
         void** next_succ = get_succ_ptr(next_header);
+        void** curr_succ = get_succ_ptr(sp);
         *curr_succ       = *next_succ;
         if (*next_succ != NULL)
         {
             void** next_succ_prev = get_pred_ptr(*next_succ);
             *next_succ_prev       = sp;
-            sp                    = curr_header; // redundant.
         }
-        // inner case.
-        // curr_succ, succ_pred.
-        // TODO: how to select "tail"?
-        void** next_pred = get_pred_ptr(*next_succ);
-        insert(curr_succ, next_pred, next_header); // next_pred can be null.
+        sp = curr_header; // redundant.
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
-        size += GET_SIZE(pred_footer);
+        place_free_lists(sp);
+        place_free_lists(prev_header);
+
+        size += GET_SIZE(prev_header);
         void* curr_footer = (char*)sp + original_size - WSIZE;
-        void* pred_header = (char*)sp - GET_SIZE(pred_footer);
+        PUT(prev_header, PACK(size, 0));
         PUT(curr_footer, PACK(size, 0));
-        PUT(pred_header, PACK(size, 0));
+
         // connection. pred_succ -> curr_succ
-        void** pred_succ = get_succ_ptr(pred_header);
-        *pred_succ       = *curr_succ;
-        sp               = pred_header;
-        // inner case.
-        // pred_succ, curr_pred
-        insert(pred_succ, curr_pred);
+        void** prev_succ = get_succ_ptr(prev_header);
+        void** curr_succ = get_succ_ptr(sp);
+        *prev_succ       = *curr_succ;
+        if (*curr_succ != NULL)
+        {
+            void** curr_succ_prev = get_pred_ptr(*curr_succ);
+            *curr_succ_prev       = prev_header;
+        }
+        sp = prev_header;
     }
     else
     { /* Case 4 */
@@ -674,7 +703,7 @@ mm_free(void* bp)
     size_t size = GET_SIZE(HDRP(bp));
     PUT(HDRP(bp), PACK(size, 0));
     PUT(FTRP(bp), PACK(size, 0));
-    coalesce(bp);
+    coalesce_explicit(bp); // changed.
 }
 
 /*
