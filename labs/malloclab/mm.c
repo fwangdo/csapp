@@ -252,37 +252,6 @@ coalesce(void* bp)
     return bp;
 }
 
-// static void
-// insert(void** head, void** tail, void* aux)
-// {
-// // aux -> tail's predecessor in logical perspective.
-// void* old_start = free_start;
-// free_start      = *head;
-// void* conn;
-
-// if (*tail != NULL)
-// {
-// void** tail_succ = get_succ_ptr(*tail);
-// *tail_succ       = old_start;
-// conn             = *tail;
-// }
-// else
-// {
-// *tail = old_start;
-// conn  = aux;
-// }
-
-// if (old_start != NULL)
-// {
-// // if it's null, we do not have to care about it.
-// void** old_start_pred = get_pred_ptr(old_start);
-// *old_start_pred       = conn;
-// }
-
-// void** head_pred = get_pred_ptr(*head);
-// *head_pred       = NULL;
-// }
-
 static void*
 coalesce_explicit(void* sp)
 {
@@ -359,8 +328,9 @@ coalesce_explicit(void* sp)
         place_forward(sp);
         place_forward(prev_header);
 
-        void* next_footer = (char*)sp + original_size - WSIZE;
-        size += GET_SIZE(prev_header) + GET_SIZE(next_footer);
+        size_t next_size   = GET_SIZE(next_header);
+        void*  next_footer = (char*)next_header + next_size - WSIZE;
+        size += GET_SIZE(prev_header) + GET_SIZE(next_header) + original_size;
         PUT(prev_header, PACK(size, 0));
         PUT(next_footer, PACK(size, 0));
 
