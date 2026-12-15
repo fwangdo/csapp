@@ -192,13 +192,26 @@ place_forward(void* sp)
         // pred는 반드시 있음. pred의 succ를 null로 만들어주어야.
         void** pred_succ = get_succ_ptr(*curr_pred);
         *pred_succ       = NULL;
-
-        // sp를 맨 앞으로.sp의 succ를 old start로,
-        // old start의 pred를 sp로.
-        // free start는 sp로.
-        void* old_start = free_start;
-        free_start      = sp;
     }
+    else
+    {
+        // pred, succ 모두 존재하는 경우.
+        // 1. pred <-> succ 연결. pred의 succ와, succ의 pred를 잘 잇고.
+        void** pred_succ = get_succ_ptr(*curr_pred);
+        void** succ_pred = get_pred_ptr(*curr_succ);
+        *pred_succ       = *curr_succ;
+        *succ_pred       = *curr_pred;
+    }
+    // sp를 맨 앞으로.
+    // sp의 succ를 old start로,
+    // old start의 pred를 sp로.
+    // free start는 sp로.
+    void* old_start       = free_start;
+    free_start            = sp;
+    void** old_start_pred = get_pred_ptr(old_start);
+    *old_start_pred       = sp;
+    *curr_succ            = old_start;
+    *curr_pred            = NULL;
 }
 
 // vars.
@@ -239,36 +252,36 @@ coalesce(void* bp)
     return bp;
 }
 
-static void
-insert(void** head, void** tail, void* aux)
-{
-    // aux -> tail's predecessor in logical perspective.
-    void* old_start = free_start;
-    free_start      = *head;
-    void* conn;
+// static void
+// insert(void** head, void** tail, void* aux)
+// {
+// // aux -> tail's predecessor in logical perspective.
+// void* old_start = free_start;
+// free_start      = *head;
+// void* conn;
 
-    if (*tail != NULL)
-    {
-        void** tail_succ = get_succ_ptr(*tail);
-        *tail_succ       = old_start;
-        conn             = *tail;
-    }
-    else
-    {
-        *tail = old_start;
-        conn  = aux;
-    }
+// if (*tail != NULL)
+// {
+// void** tail_succ = get_succ_ptr(*tail);
+// *tail_succ       = old_start;
+// conn             = *tail;
+// }
+// else
+// {
+// *tail = old_start;
+// conn  = aux;
+// }
 
-    if (old_start != NULL)
-    {
-        // if it's null, we do not have to care about it.
-        void** old_start_pred = get_pred_ptr(old_start);
-        *old_start_pred       = conn;
-    }
+// if (old_start != NULL)
+// {
+// // if it's null, we do not have to care about it.
+// void** old_start_pred = get_pred_ptr(old_start);
+// *old_start_pred       = conn;
+// }
 
-    void** head_pred = get_pred_ptr(*head);
-    *head_pred       = NULL;
-}
+// void** head_pred = get_pred_ptr(*head);
+// *head_pred       = NULL;
+// }
 
 static void*
 coalesce_explicit(void* sp)
@@ -298,8 +311,8 @@ coalesce_explicit(void* sp)
     }
     else if (prev_alloc && !next_alloc)
     { /* Case 2 -> curr + next. */
-        place_free_lists(next_header);
-        place_free_lists(sp);
+        place_forward(next_header);
+        place_forward(sp);
 
         size += GET_SIZE(next_header);
         void* curr_header = sp;
@@ -320,8 +333,8 @@ coalesce_explicit(void* sp)
     }
     else if (!prev_alloc && next_alloc)
     { /* Case 3 */
-        place_free_lists(sp);
-        place_free_lists(prev_header);
+        place_forward(sp);
+        place_forward(prev_header);
 
         size += GET_SIZE(prev_header);
         void* curr_footer = (char*)sp + original_size - WSIZE;
@@ -342,21 +355,25 @@ coalesce_explicit(void* sp)
     else
     { /* Case 4 */
         // packing.
-        void* pred_header = (char*)sp - GET_SIZE(pred_footer);
-        void* succ_footer = (char*)sp + GET_SIZE(succ_header) - WSIZE;
-        size += GET_SIZE(pred_header) + GET_SIZE(succ_footer);
-        PUT(pred_header, PACK(size, 0));
-        PUT(succ_footer, PACK(size, 0));
+        place_forward(next_header);
+        place_forward(sp);
+        place_forward(prev_header);
+
+        void* next_footer = (char*)sp + original_size - WSIZE;
+        size += GET_SIZE(prev_header) + GET_SIZE(next_footer);
+        PUT(prev_header, PACK(size, 0));
+        PUT(next_footer, PACK(size, 0));
+
         //
-        void** pred_succ = get_succ_ptr(pred_header);
-        void** succ_succ = get_succ_ptr(succ_header);
-        *pred_succ       = *succ_succ;
-        sp               = pred_header;
-        // inner case.
-        // pred_succ, curr_pred / curr_succ, succ_pred
-        void** succ_pred = get_pred_ptr(*curr_succ);
-        insert(pred_succ, curr_pred);
-        insert(curr_succ, succ_pred);
+        void** prev_succ = get_succ_ptr(prev_header);
+        void** curr_succ = get_succ_ptr(sp);
+        *prev_succ       = *curr_succ;
+        if (*curr_succ != NULL)
+        {
+            void** curr_succ_prev = get_pred_ptr(*curr_succ);
+            *curr_succ_prev       = prev_header;
+        }
+        sp = prev_header;
     }
     return get_bp_from_sp(sp, 1);
 }
