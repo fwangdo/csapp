@@ -330,18 +330,18 @@ coalesce_explicit(void* sp)
 
         size_t next_size   = GET_SIZE(next_header);
         void*  next_footer = (char*)next_header + next_size - WSIZE;
-        size += GET_SIZE(prev_header) + GET_SIZE(next_header) + original_size;
+        size += GET_SIZE(prev_header) + GET_SIZE(next_header);
         PUT(prev_header, PACK(size, 0));
         PUT(next_footer, PACK(size, 0));
 
         //
         void** prev_succ = get_succ_ptr(prev_header);
-        void** curr_succ = get_succ_ptr(sp);
-        *prev_succ       = *curr_succ;
-        if (*curr_succ != NULL)
+        void** next_succ = get_succ_ptr(next_header);
+        *prev_succ       = *next_succ;
+        if (*next_succ != NULL)
         {
-            void** curr_succ_prev = get_pred_ptr(*curr_succ);
-            *curr_succ_prev       = prev_header;
+            void** next_succ_prev = get_pred_ptr(*next_succ);
+            *next_succ_prev       = prev_header;
         }
         sp = prev_header;
     }
@@ -379,22 +379,21 @@ extend_heap_explicit(size_t words)
     PUT((char*)footer + WSIZE, PACK(0, 1)); /* New epilogue header */
 
     // consider free lists.
-    void** curr_pred = (void**)((char*)header + WSIZE);
-    void** curr_succ = (void**)((char*)header + WSIZE + PTRSIZE);
+    void** curr_pred = get_pred_ptr(header);
+    void** curr_succ = get_succ_ptr(header);
     *curr_pred       = NULL;
     if (free_start == NULL)
     {
-        free_start = header;
         *curr_succ = NULL;
     }
     else
     {
         char*  succ      = free_start;
-        void** succ_pred = (void**)(succ + WSIZE);
+        void** succ_pred = get_pred_ptr(free_start);
         *succ_pred       = header;
         *curr_succ       = succ;
-        free_start       = header;
     }
+    free_start = header;
 
     return coalesce_explicit(header);
 }
