@@ -111,7 +111,9 @@ get_bp_from_sp(void* sp, int is_free)
     }
     else
     {
-        return (void*)((char*)sp + WSIZE);
+        return (void*)((char*)sp + WSIZE + PTRSIZE + PTRSIZE);
+        // TODO: after adding footer optimization.
+        // return (void*)((char*)sp + WSIZE);
     }
 }
 
@@ -126,7 +128,8 @@ get_sp_from_bp(void* bp, int is_free)
     }
     else
     {
-        return (void*)((char*)bp - WSIZE);
+        return (void*)((char*)bp - WSIZE - PTRSIZE - PTRSIZE);
+        // return (void*)((char*)bp - WSIZE);
     }
 }
 
@@ -183,6 +186,7 @@ place_forward(void* sp)
     // pred가 없는 경우 -> sp == free_start.
     if (*curr_pred == NULL)
     {
+        // fprintf(stderr, "sp=%p, free_start=%p\n", sp, free_start);
         assert(sp == free_start);
         return;
     }
@@ -365,15 +369,14 @@ extend_heap(size_t words)
 static void*
 extend_heap_explicit(size_t words)
 {
-    // TODO
     char*  temp;
     size_t size;
     /* Allocate an even number of words to maintain alignment */
     size = (words % 2) ? (words + 1) * WSIZE : words * WSIZE;
     if ((long)(temp = mem_sbrk(size)) == -1) return NULL;
 
-    void* header = temp - WSIZE;
-    void* footer = header + size - WSIZE;
+    void* header = (char*)temp - WSIZE;
+    void* footer = (char*)header + size - WSIZE;
     PUT(header, PACK(size, 0));             /* Free block header */
     PUT(footer, PACK(size, 0));             /* Free block footer */
     PUT((char*)footer + WSIZE, PACK(0, 1)); /* New epilogue header */
@@ -404,7 +407,9 @@ extend_heap_explicit(size_t words)
 int
 mm_init(void)
 {
-    fprintf(stderr, "[LOG]: init starts\n");
+    // fprintf(stderr, "[LOG]: init starts\n");
+
+    free_start = NULL;
     if ((heap_listp = mem_sbrk(4 * WSIZE)) == (void*)-1)
     {
         return -1;
@@ -471,12 +476,12 @@ find_fit_explicit(size_t asize)
 
     while (1)
     {
-        size_t size    = GET_SIZE(curr_sp);
-        void*  curr_bp = get_bp_from_sp(curr_sp, 1);
+        size_t size = GET_SIZE(curr_sp);
 
         // check the size.
         if (size >= asize)
         {
+            void* curr_bp = get_bp_from_sp(curr_sp, 1);
             return curr_bp; // found.
         }
 
@@ -686,10 +691,28 @@ mm_malloc(size_t size)
 void
 mm_free(void* bp)
 {
-    size_t size = GET_SIZE(HDRP(bp));
-    PUT(HDRP(bp), PACK(size, 0));
-    PUT(FTRP(bp), PACK(size, 0));
-    coalesce_explicit(bp); // changed.
+    void*  sp   = get_sp_from_bp(bp, 0);
+    size_t size = GET_SIZE(sp);
+
+    void* header = sp;
+    // size padding.
+    void* footer = (char*)sp + size - WSIZE;
+    PUT(header, PACK(size, 0));
+    PUT(footer, PACK(size, 0));
+    void* old_start = free_start;
+
+    void** curr_pred = get_pred_ptr(sp);
+    void** curr_succ = get_succ_ptr(sp);
+    free_start       = sp;
+    *curr_pred       = NULL;
+    *curr_succ       = old_start;
+
+    if (old_start != NULL)
+    {
+        void** old_start_pred = get_pred_ptr(old_start);
+        *old_start_pred       = sp;
+    }
+    coalesce_explicit(sp); // changed.
 }
 
 /*
@@ -718,7 +741,8 @@ mm_realloc(void* ptr, size_t size)
         return NULL;
     }
 
-    copySize = GET_SIZE(HDRP(oldptr)) - DSIZE;
+    void* old_ptr_header = get_sp_from_bp(oldptr, 1);
+    copySize             = GET_SIZE(old_ptr_header);
     if (size < copySize) copySize = size;
     memcpy(newptr, oldptr, copySize);
     mm_free(oldptr);
