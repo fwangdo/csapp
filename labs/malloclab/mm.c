@@ -56,7 +56,7 @@ team_t team = {
 
 #define GET_SIZE(p) (GET(p) & ~0x7)
 #define GET_ALLOC(p) (GET(p) & 0x1)
-#define GET_PRED_ALLOC(p) (GET(p) & 0x2)
+#define GET_PREV_ALLOC(p) (GET(p) & 0x2)
 
 #define HDRP(bp) ((char*)(bp) - WSIZE)
 #define FTRP(bp) ((char*)(bp) + GET_SIZE(HDRP(bp)) - DSIZE)
@@ -111,9 +111,8 @@ get_bp_from_sp(void* sp, int is_free)
     }
     else
     {
-        return (void*)((char*)sp + WSIZE + PTRSIZE + PTRSIZE);
-        // TODO: after adding footer optimization.
-        // return (void*)((char*)sp + WSIZE);
+        // return (void*)((char*)sp + WSIZE + PTRSIZE + PTRSIZE);
+        return (void*)((char*)sp + WSIZE);
     }
 }
 
@@ -128,8 +127,8 @@ get_sp_from_bp(void* bp, int is_free)
     }
     else
     {
-        return (void*)((char*)bp - WSIZE - PTRSIZE - PTRSIZE);
-        // return (void*)((char*)bp - WSIZE);
+        // return (void*)((char*)bp - WSIZE - PTRSIZE - PTRSIZE);
+        return (void*)((char*)bp - WSIZE);
     }
 }
 
@@ -272,10 +271,10 @@ coalesce_explicit(void* sp)
     size_t original_size = GET_SIZE(sp);
     size_t size          = original_size;
     size_t prev_size     = GET_SIZE((char*)sp - WSIZE);
-    void*  prev_header   = (char*)sp - prev_size;
-    void*  next_header   = (char*)sp + size;
+    // void*  prev_header   = (char*)sp - prev_size;
+    void* next_header = (char*)sp + size;
 
-    size_t prev_alloc = GET_ALLOC(prev_header);
+    size_t prev_alloc = GET_PREV_ALLOC(sp);
     size_t next_alloc = GET_ALLOC(next_header);
 
     if (prev_alloc && next_alloc)
@@ -481,6 +480,7 @@ find_fit_explicit(size_t asize)
         // check the size.
         if (size >= asize)
         {
+            // it's free before calling place_explicit.
             void* curr_bp = get_bp_from_sp(curr_sp, 1);
             return curr_bp; // found.
         }
@@ -606,6 +606,8 @@ connect_no_split(void** pred_sp_, void** succ_sp_)
 static void
 place_explicit(void* bp, size_t asize)
 {
+    // change memory into being allocated.
+    // after this, it's "allocated"
     void*  sp            = get_sp_from_bp(bp, 1);
     size_t original_size = GET_SIZE(sp);
     size_t left          = original_size - asize;
@@ -613,21 +615,24 @@ place_explicit(void* bp, size_t asize)
     void* pred_sp = get_pred_ptr(sp);
     void* succ_sp = get_succ_ptr(sp);
 
-    if (left >= 4 * DSIZE)
+    if (left >= 3 * DSIZE) // free need 24 bytes(header, footer, pred, succ)
     {
         // split.
         void** curr_pred = get_pred_ptr(sp);
         void** curr_succ = get_succ_ptr(sp);
 
-        PUT(sp, PACK(asize, 1));
-        char* footer = (char*)(sp) + asize - WSIZE;
-        PUT(footer, PACK(asize, 1));
+        size_t to_pack = PACK(asize, 1);
+        if (GET_PREV_ALLOC(sp))
+        {
+            to_pack = PACK(to_pack, 2);
+        }
+        PUT(sp, to_pack);
 
         // ne.
-        void* next_header = (char*)footer + WSIZE;
-        PUT(next_header, PACK(left, 0));
+        void* next_header = (char*)(sp) + asize;
+        PUT(next_header, PACK(left, 2));
         char* next_footer = (char*)next_header + left - WSIZE;
-        PUT(next_footer, PACK(left, 0));
+        PUT(next_footer, PACK(left, 2));
 
         // connection.
         connect(next_header, *curr_pred, *curr_succ);
@@ -635,10 +640,12 @@ place_explicit(void* bp, size_t asize)
     else
     {
         // no split case.
-        PUT(sp, PACK(original_size, 1));
-        char* footer = (char*)(sp) + original_size - WSIZE;
-        PUT(footer, PACK(original_size, 1));
-
+        size_t to_pack = PACK(original_size, 1);
+        if (GET_PREV_ALLOC(sp))
+        {
+            to_pack = PACK(to_pack, 2);
+        }
+        PUT(sp, to_pack);
         // connection.
         connect_no_split(pred_sp, succ_sp);
     }
@@ -649,6 +656,12 @@ place_explicit(void* bp, size_t asize)
  * mm_malloc - Allocate a block by incrementing the brk pointer.
  *     Always allocate a block whose size is a multiple of the alignment.
  */
+
+void*
+convert_free_to_alloc(void* free_bp)
+{
+    return (void*)((char*)free_bp - (PTRSIZE * 2));
+}
 
 void*
 mm_malloc(size_t size)
@@ -663,14 +676,15 @@ mm_malloc(size_t size)
 
     /* Adjust block size to include overhead and alignment reqs. */
     if (size <= DSIZE)
-        asize = 4 * DSIZE;
+        asize = 2 * DSIZE;
     else
-        asize = DSIZE * ((size + (DSIZE * 3) + (DSIZE - 1)) / DSIZE);
+        asize = DSIZE * ((size + (DSIZE) + (DSIZE - 1)) / DSIZE);
 
     /* Search the free list for a fit */
     if ((bp = find_fit_explicit(asize)) != NULL)
     {
         place_explicit(bp, asize);
+        bp = convert_free_to_alloc(bp);
         return bp;
     }
 
@@ -682,6 +696,7 @@ mm_malloc(size_t size)
         return NULL;
     }
     place_explicit(bp, asize);
+    bp = convert_free_to_alloc(bp);
     return bp;
 }
 
@@ -741,7 +756,7 @@ mm_realloc(void* ptr, size_t size)
         return NULL;
     }
 
-    void* old_ptr_header = get_sp_from_bp(oldptr, 1);
+    void* old_ptr_header = get_sp_from_bp(oldptr, 0);
     copySize             = GET_SIZE(old_ptr_header);
     if (size < copySize) copySize = size;
     memcpy(newptr, oldptr, copySize);
