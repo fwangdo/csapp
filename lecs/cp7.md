@@ -38,11 +38,47 @@
 - 종류2: 모듈 밖에서 정의된 변수(extern)
 - 종류3: 모듈 내에서 정의된 "로컬 변수"
 
-### symbol tabl
+### symbol table
+
+- 아래와 같이 구성되어있음.
+
+```c
+typedef struct {
+  int name; /* String table offset */
+  char type:4, /* Function or data (4 bits) */
+    binding:4; /* Local or global (4 bits) */
+  char reserved; /* Unused */
+  short section; /* Section header index */
+  long value; /* Section offset or absolute address */
+  long size; /* Object size in bytes */
+} Elf64_Symbol;
+```
+
+- 가장 중요한 두 가지 요소. name과 value.
+  - name: strtab의 offset. 여기에 실제 "이름"이 들어간다.
+  - value: 해당 심볼의 정의의 위치. relocatable object file에서는 "파일상의 위치"가 런타임에서는 "실제 실행시 가상메모리 주소"가 들어간다고 함.
 
 ### symbol resolution
 
+- 한 오브젝트 파일을 모듈이라고 하자. 이때 모듈을 하나만 본다면, 이름 <-> 정의를 매칭시키는 게 어렵지 않을 거다. 근데, 여러 모듈을 합친다면? 어떤 이름에 어떤 정의가 대응되는지 잘 짝지어줘야.
+- 이런 작업을 수행해주는 게 링커다. 링커는 몇 가지 규칙을 통해 symbol resolution을 하는데, 이 규칙에 앞서 "강한 변수"와 "약한 변수"의 정의가 필요하다.
+  - 강한 변수란? 함수나 초기화된 전역변수를 강한 변수로 정의한다.
+  - 약한 변수란? 초기화되지 않은 전역변수이다.
+  - 로컬 변수는 relocatable object file에 존재하지 않으므로 범위 바깥.
+- 그럼 규칙을 정의해보자.
+  - 하나의 이름에 여러 개의 "강한 변수" 정의가 존재할 경우? 링킹 실패. 규칙상 불가능.
+  - 하나의 이름에 하나의 강한 변수와 여러 개의 약한 변수? 강한 변수로 결정.
+  - 하나의 이름에 여러 개의 약한 변수? 아무거나 골라도 상관 없음.
+
 ### relocation
+
+- symbol resolution을 통해 이름과 정의를 잘 대응시켰다. 이제는 정의를 기반으로 주소를 결정해줄 차례.
+- relocation은 크게 두 단계로 분류된다. 첫 번째 "파일 통합", 두 번째 주소 변환.
+- 첫 번째 단계는 여러개의 .o 파일을 하나로 통합한다. 그리고 이 과정에서 주소들을 결정한다. 크게 두 가지 측면. 실제 주소의 첫 시작지를 알게되고, 두 번째로 여러개의 .o 파일이 최종적인 자신의 상대위치를 파악하게 되어서.
+  - 어디서 시작하는지 알고, 자신이 어디에 위치하는지 알게 되면 -> 최종 자신의 위치를 결정할 수 있게 됨.
+- 두 번째 단계는 "알게된 자신의 주소"를 전파하는 작업임. 이전에 주소를 알 수 없어 "00 00.."과 같이 마킹해두었던 지점에 실제 주소를 기입하도록 수행.
+
+### relocation entries
 
 ### 심볼과 섹션
 
