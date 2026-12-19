@@ -80,6 +80,26 @@ typedef struct {
 
 ### relocation entries
 
+- 어셈블러가 모듈을 만들 때를 생각해보자. "읽어나가는데 정의를 알 수 없는" 경우가 존재할 수도 있다.
+  - 이때 이 "모르는 내용"을 기록해두고 링커가 해결하게끔 하도록 함. text는 .rel.text에, data는 rel.data에 기록. 구체적으로는 아래와 같이 생겼다.
+
+```c
+typedef struct {
+  long offset; /* Offset of the reference to relocate */
+  long type:32, /* Relocation type */
+    symbol:32; /* Symbol table index */
+  long addend; /* Constant part of relocation expression */
+} Elf64_Rela;
+```
+
+- offset은 현재 섹션으로부터 해당 심볼이 떨어진 위치, 심볼은 해당 심볼의 심볼 테이블 위치를 의미.
+  - 심볼 테이블을 lazy하게 채울 수 있기 때문에 가능한 접근법. 일단 만들어두고, 정의를 찾으면 메우도록.
+- ok, 이제 실제 usage를 생각해보자. 우리는 현재 시점에서 참조된 심볼의 정의가 있는 주소를 줘야한다.
+  - 먼저 현재 섹션의 위치를 알고 있으니 offset을 통해 "참조"의 주소를 정확히 파악해둔다.
+  - 메워진 심볼 테이블의 주소를 파악한다.
+  - 그 둘간의 차이를 구한다. 이러면 "현재 위치(pc)로부터 얼마나 떨어져있는지"를 구하기 위한 상대위치를 "거의" 다 구한셈.
+  - 왜 "거의" 다 구했나? pc는 "다음위치"를 기준으로 계산되어야 하기 때문에. 그래서 addend를 더해주는 방식으로 마무리.
+
 ### 심볼과 섹션
 
 - 심볼에 대한 정보는 섹션에 저장되고 보통 이 섹션은 세 가지로 구분된다.
